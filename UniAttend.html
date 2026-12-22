@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UniAttend — نظام الحضور بالباركود والموقع</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    :root {
+      --bg: #050505;
+      --card: #10131a;
+      --card-light: #181d27;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --success: #10b981;
+      --danger: #ef4444;
+      --warning: #f59e0b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: #262e3d;
+    }
+
+    * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, sans-serif; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    header {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand { font-size: 1.15rem; font-weight: 700; color: var(--primary); }
+    .nav-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    button {
+      cursor: pointer;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 16px;
+      font-weight: 600;
+      transition: 0.2s;
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-warning { background: var(--warning); color: #000; }
+    .btn-outline {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+    .btn-outline.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 24px auto;
+      padding: 0 16px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 20px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+    }
+
+    .card h2, .card h3 { margin-top: 0; font-size: 1.12rem; }
+
+    label { display: block; margin: 10px 0 6px; color: var(--muted); font-size: 0.9rem; }
+    input, select {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 0.95rem;
+    }
+
+    .hidden { display: none !important; }
+
+    #qrcode {
+      background: #fff;
+      padding: 16px;
+      border-radius: 12px;
+      width: fit-content;
+      min-width: 222px;
+      min-height: 222px;
+      margin: 16px auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      direction: ltr;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 700;
+    }
+    .badge-success { background: rgba(16, 185, 129, 0.18); color: var(--success); }
+    .badge-danger { background: rgba(239, 68, 68, 0.18); color: var(--danger); }
+    .badge-warning { background: rgba(245, 158, 11, 0.18); color: var(--warning); }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 12px;
+      font-size: 0.92rem;
+    }
+    th, td {
+      padding: 10px;
+      border-bottom: 1px solid var(--border);
+      text-align: right;
+    }
+    th { color: var(--muted); }
+
+    #reader {
+      width: 100%;
+      max-width: 380px;
+      margin: 12px auto;
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    .status-box {
+      margin-top: 12px;
+      padding: 12px;
+      border-radius: 8px;
+      background: var(--bg);
+      border-right: 4px solid var(--primary);
+      font-size: 0.92rem;
+    }
+
+    .lock-banner {
+      margin-top: 12px;
+      padding: 12px;
+      border-radius: 8px;
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+      font-size: 0.92rem;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="brand">UniAttend — نظام الحضور بالباركود والموقع</div>
+  <div class="nav-tabs">
+    <button class="btn-outline active" onclick="switchView('studentView', this)">واجهة الطالب</button>
+    <button class="btn-outline" onclick="switchView('professorView', this)">واجهة الأستاذ</button>
+  </div>
+</header>
+
+<div class="container">
+
+  <!-- ==================== واجهة الطالب ==================== -->
+  <section id="studentView">
+    <div id="studentLoginCard" class="card" style="max-width: 500px; margin: 0 auto 20px;">
+      <h2>تسجيل دخول الطالب</h2>
+      <p style="color: var(--muted); font-size: 0.9rem;">
+        سجّل بحسابك وأدخل اسمك الثلاثي. بعد تسجيل حضور أي جهاز يُقفل لمدة 30 دقيقة لمنع تسجيل الحضور عن زميل.
+      </p>
+
+      <label>البريد الإلكتروني (Google / الجامعي)</label>
+      <input type="email" id="stuEmail" placeholder="student@university.edu.iq" />
+
+      <label>الاسم الثلاثي الكامل</label>
+      <input type="text" id="stuFullName" placeholder="مثال: علي حسين محمد" />
+
+      <label>المرحلة والقسم</label>
+      <input type="text" id="stuDept" placeholder="المرحلة الثانية - هندسة الأمن السيبراني" />
+
+      <button class="btn-primary" style="width: 100%; margin-top: 16px;" onclick="registerStudent()">
+        دخول كطالب
+      </button>
+    </div>
+
+    <div id="studentDashboard" class="hidden">
+      <div class="grid">
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <h2 id="displayStuName">اسم الطالب</h2>
+            <button class="btn-outline" style="padding:6px 10px; font-size:0.8rem;" onclick="logoutStudent()">تبديل حساب</button>
+          </div>
+          <p id="displayStuMeta" style="color: var(--muted); margin-top: 4px;"></p>
+
+          <div class="status-box" id="gpsStatusBox">
+            حالة الموقع الجغرافي: <strong>بانتظار التحقق...</strong>
+          </div>
+
+          <div id="deviceLockBanner" class="lock-banner hidden"></div>
+
+          <div style="margin-top: 12px; display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="btn-outline" onclick="checkCurrentGPS()">تحديث موقعي (GPS)</button>
+            <button class="btn-warning" onclick="simulateInsideCampus()">محاكاة داخل الجامعة</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>مسح باركود الحضور (الكاميرا فقط)</h2>
+          <p style="color: var(--muted); font-size: 0.88rem;">
+            يُقرأ الباركود مباشرة من الكاميرا ولا يُسمح برفع صورة من المعرض.
+          </p>
+
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button id="btnStartScan" class="btn-primary" onclick="startCameraScanner()">تشغيل الكاميرا</button>
+            <button class="btn-outline" onclick="stopCameraScanner()">إيقاف الكاميرا</button>
+            <button id="btnSimScan" class="btn-success" onclick="simulateScanCurrentQR()">محاكاة مسح الباركود</button>
+          </div>
+
+          <div id="reader"></div>
+          <div id="scanResultBox" class="status-box hidden"></div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top: 20px;">
+        <h2>سجل حضورك حسب المواد</h2>
+        <div id="studentSubjectsSummary" class="grid" style="margin-top: 12px;"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== واجهة الأستاذ ==================== -->
+  <section id="professorView" class="hidden">
+    <div class="grid">
+      <div class="card">
+        <h2>إنشاء حصة وتوليد باركود ديناميكي</h2>
+
+        <label>اسم المادة الدراسية (يكتبه الأستاذ)</label>
+        <input type="text" id="profSubjectInput" placeholder="مثال: هياكل البيانات أو أمن المعلومات" />
+
+        <label>عنوان / رقم الحصة</label>
+        <input type="text" id="lectureTitleInput" value="الحصة 1" />
+
+        <label>مدة تجدد الباركود (بالثواني)</label>
+        <select id="qrRefreshInterval">
+          <option value="15">كل 15 ثانية</option>
+          <option value="30" selected>كل 30 ثانية</option>
+        </select>
+
+        <div style="margin-top: 14px; display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="btn-primary" onclick="startLectureSession()">بدء الحصة وتوليد الباركود</button>
+          <button class="btn-danger" onclick="stopLectureSession()">إنهاء الحصة</button>
+        </div>
+
+        <div id="activeQrArea" class="hidden" style="text-align:center; margin-top:16px;">
+          <span class="badge badge-success">الحصة نشطة الآن</span>
+          <div id="qrcode"></div>
+          <p id="qrTimerText" style="color: var(--warning); font-weight:bold;"></p>
+          <small id="qrTokenPreview" style="color: var(--muted); word-break:break-all;"></small>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>إعدادات النطاق الجغرافي للجامعة</h2>
+        <p style="color: var(--muted); font-size: 0.9rem;">
+          يتم التحقق من بُعد الطالب عن مركز الجامعة بالمتر باستخدام معادلة Haversine.
+        </p>
+
+        <label>خط العرض (Latitude)</label>
+        <input type="number" step="any" id="campusLat" value="32.6160" />
+
+        <label>خط الطول (Longitude)</label>
+        <input type="number" step="any" id="campusLng" value="44.0249" />
+
+        <label>نصف القطر المسموح (بالمتر)</label>
+        <input type="number" id="campusRadius" value="150" />
+
+        <div style="margin-top: 14px; display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="btn-primary" onclick="saveCampusSettings()">حفظ الإحداثيات</button>
+          <button class="btn-outline" onclick="setMyLocationAsCampus()">اعتماد موقعي الحالي</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top: 20px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+        <h2>سجل الحاضرين</h2>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <select id="profFilterSubject" onchange="renderProfessorAttendanceTable()" style="width:auto; min-width:200px;">
+            <option value="__ALL__">كل المواد</option>
+          </select>
+          <button class="btn-success" onclick="exportAttendanceCSV()">تصدير CSV</button>
+        </div>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>اسم الطالب</th>
+            <th>البريد</th>
+            <th>المادة</th>
+            <th>الحصة</th>
+            <th>الوقت</th>
+            <th>البعد</th>
+            <th>معرّف الجهاز</th>
+          </tr>
+        </thead>
+        <tbody id="profAttendanceBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+</div>
+
+<script>
+  const DEVICE_LOCK_MS = 30 * 60 * 1000; // 30 دقيقة قفل لكل جهاز بعد تسجيل حضور
+
+  /* ---------------- هياكل البيانات الداخلية ---------------- */
+  class LectureNode {
+    constructor(id, subjectName, title, date) {
+      this.id = id;
+      this.subjectName = subjectName;
+      this.title = title;
+      this.date = date;
+      this.prev = null;
+      this.next = null;
+    }
+  }
+
+  class LectureDoublyLinkedList {
+    constructor(subjectName) {
+      this.subjectName = subjectName;
+      this.head = null;
+      this.tail = null;
+      this.size = 0;
+    }
+    appendLecture(id, title, date) {
+      const node = new LectureNode(id, this.subjectName, title, date);
+      if (!this.head) {
+        this.head = this.tail = node;
+      } else {
+        node.prev = this.tail;
+        this.tail.next = node;
+        this.tail = node;
+      }
+      this.size++;
+      return node;
+    }
+  }
+
+  class QueueNode {
+    constructor(payload) {
+      this.payload = payload;
+      this.next = null;
+    }
+  }
+
+  class CheckInQueue {
+    constructor() {
+      this.front = null;
+      this.rear = null;
+    }
+    enqueue(payload) {
+      const node = new QueueNode(payload);
+      if (!this.rear) this.front = this.rear = node;
+      else {
+        this.rear.next = node;
+        this.rear = node;
+      }
+    }
+    dequeue() {
+      if (!this.front) return null;
+      const temp = this.front;
+      this.front = this.front.next;
+      if (!this.front) this.rear = null;
+      return temp.payload;
+    }
+  }
+
+  /* ---------------- حالة النظام ---------------- */
+  const subjectsDB = {};
+  const checkInQueue = new CheckInQueue();
+
+  let attendanceRecords = JSON.parse(localStorage.getItem("uni_attendance_records") || "[]");
+  let currentStudent = JSON.parse(localStorage.getItem("uni_current_student") || "null");
+  let campusConfig = JSON.parse(localStorage.getItem("uni_campus_config") || '{"lat":32.6160,"lng":44.0249,"radius":150}');
+  let deviceLocks = JSON.parse(localStorage.getItem("uni_device_locks") || "{}");
+
+  attendanceRecords.forEach((r) => {
+    if (!subjectsDB[r.subjectName]) subjectsDB[r.subjectName] = new LectureDoublyLinkedList(r.subjectName);
+    const list = subjectsDB[r.subjectName];
+    let cur = list.head;
+    let exists = false;
+    while (cur) {
+      if (cur.id === r.lectureId) { exists = true; break; }
+      cur = cur.next;
+    }
+    if (!exists) list.appendLecture(r.lectureId, r.lectureTitle, r.date || "");
+  });
+
+  let activeSession = null;
+  let qrTimer = null;
+  let qrFallbackTimer = null;
+  let qrCountdown = 30;
+  let studentCoords = null;
+  let html5QrCode = null;
+
+  function getDeviceFingerprint() {
+    let fp = localStorage.getItem("uni_device_fp");
+    if (!fp) {
+      fp = "DEV-" + Math.random().toString(36).substring(2, 10).toUpperCase();
+      localStorage.setItem("uni_device_fp", fp);
+    }
+    return fp;
+  }
+
+  function getDeviceLockRemainingMs() {
+    const devId = getDeviceFingerprint();
+    const lockUntil = deviceLocks[devId] || 0;
+    const rem = lockUntil - Date.now();
+    return rem > 0 ? rem : 0;
+  }
+
+  function formatRemainingTime(ms) {
+    const totalSec = Math.ceil(ms / 1000);
+    const mins = Math.floor(totalSec / 60);
+    const secs = totalSec % 60;
+    return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  }
+
+  function updateDeviceLockUI() {
+    const rem = getDeviceLockRemainingMs();
+    const banner = document.getElementById("deviceLockBanner");
+    const btnStart = document.getElementById("btnStartScan");
+    const btnSim = document.getElementById("btnSimScan");
+
+    if (rem > 0) {
+      banner.classList.remove("hidden");
+      banner.innerHTML = `🔒 <strong>هذا الجهاز مقفل مؤقتاً:</strong> تم تسجيل حضور مسبقاً من هذا الجهاز. لا يمكن مسح باركود آخر قبل مرور 30 دقيقة (المتبقي: <strong>${formatRemainingTime(rem)}</strong>).`;
+      if (btnStart) btnStart.disabled = true;
+      if (btnSim) btnSim.disabled = true;
+    } else {
+      banner.classList.add("hidden");
+      if (btnStart) btnStart.disabled = false;
+      if (btnSim) btnSim.disabled = false;
+    }
+  }
+
+  /* ---------------- التحقق الجغرافي ---------------- */
+  function calculateDistanceMeters(lat1, lon1, lat2, lon2) {
+    const R = 6371e3;
+    const toRad = (deg) => (deg * Math.PI) / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLon = toRad(lon2 - lon1);
+    const a =
+      Math.sin(dLat / 2) ** 2 +
+      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+    return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+  }
+
+  function checkCurrentGPS() {
+    const box = document.getElementById("gpsStatusBox");
+    if (!navigator.geolocation) {
+      box.innerHTML = "المتصفح لا يدعم تحديد الموقع الجغرافي.";
+      return;
+    }
+    box.innerHTML = "جاري تحديد موقعك عبر GPS...";
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        studentCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        const dist = calculateDistanceMeters(
+          studentCoords.lat, studentCoords.lng,
+          campusConfig.lat, campusConfig.lng
+        );
+        const inside = dist <= campusConfig.radius;
+        box.innerHTML = inside
+          ? `داخل الحرم الجامعي (المسافة: <strong>${dist} متر</strong>).`
+          : `خارج نطاق الجامعة (المسافة: <strong>${dist} متر</strong>، المسموح: ${campusConfig.radius} متر).`;
+      },
+      (err) => {
+        box.innerHTML = `تعذر الوصول للموقع: ${err.message}`;
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  }
+
+  function simulateInsideCampus() {
+    studentCoords = { lat: campusConfig.lat, lng: campusConfig.lng };
+    document.getElementById("gpsStatusBox").innerHTML =
+      "محاكاة: موقعك مضبوط داخل الجامعة (0 متر).";
+  }
+
+  /* ---------------- الطالب ---------------- */
+  function registerStudent() {
+    const email = document.getElementById("stuEmail").value.trim();
+    const fullName = document.getElementById("stuFullName").value.trim();
+    const dept = document.getElementById("stuDept").value.trim();
+
+    if (!email || fullName.split(" ").filter(Boolean).length < 3) {
+      alert("يرجى إدخال البريد الإلكتروني والاسم الثلاثي الكامل.");
+      return;
+    }
+
+    currentStudent = {
+      email,
+      fullName,
+      dept: dept || "القسم الجامعي",
+      deviceId: getDeviceFingerprint()
+    };
+    localStorage.setItem("uni_current_student", JSON.stringify(currentStudent));
+    loadStudentUI();
+  }
+
+  function logoutStudent() {
+    stopCameraScanner();
+    localStorage.removeItem("uni_current_student");
+    currentStudent = null;
+    document.getElementById("studentLoginCard").classList.remove("hidden");
+    document.getElementById("studentDashboard").classList.add("hidden");
+  }
+
+  function loadStudentUI() {
+    if (!currentStudent) return;
+    document.getElementById("studentLoginCard").classList.add("hidden");
+    document.getElementById("studentDashboard").classList.remove("hidden");
+    document.getElementById("displayStuName").textContent = currentStudent.fullName;
+    document.getElementById("displayStuMeta").textContent =
+      `${currentStudent.email} • ${currentStudent.dept} • الجهاز: ${getDeviceFingerprint()}`;
+    updateDeviceLockUI();
+    renderStudentSubjectsSummary();
+  }
+
+  function startCameraScanner() {
+    if (getDeviceLockRemainingMs() > 0) {
+      updateDeviceLockUI();
+      return;
+    }
+    if (typeof Html5Qrcode === "undefined") {
+      alert("تعذر تحميل مكتبة الكاميرا. تأكد من الاتصال بالإنترنت أو افتح الصفحة في متصفح Chrome/Brave.");
+      return;
+    }
+    if (!html5QrCode) html5QrCode = new Html5Qrcode("reader");
+    html5QrCode.start(
+      { facingMode: "environment" },
+      { fps: 10, qrbox: { width: 240, height: 240 } },
+      (decodedText) => {
+        stopCameraScanner();
+        processScannedQR(decodedText);
+      },
+      () => {}
+    ).catch((err) => alert("تعذر فتح الكاميرا: " + err));
+  }
+
+  function stopCameraScanner() {
+    if (html5QrCode && html5QrCode.isScanning) {
+      html5QrCode.stop().catch(() => {});
+    }
+  }
+
+  function simulateScanCurrentQR() {
+    if (!activeSession) {
+      alert("لا توجد حصة نشطة حالياً. ابدأ حصة من واجهة الأستاذ أولاً.");
+      return;
+    }
+    const payload = JSON.stringify({
+      subjectName: activeSession.subjectName,
+      lectureId: activeSession.lectureId,
+      lectureTitle: activeSession.lectureTitle,
+      token: activeSession.currentToken,
+      exp: activeSession.tokenExpiresAt
+    });
+    processScannedQR(payload);
+  }
+
+  function processScannedQR(rawText) {
+    const resultBox = document.getElementById("scanResultBox");
+    resultBox.classList.remove("hidden");
+
+    const devId = getDeviceFingerprint();
+    const lockRem = getDeviceLockRemainingMs();
+
+    if (lockRem > 0) {
+      updateDeviceLockUI();
+      resultBox.innerHTML = `مرفوض: هذا الجهاز مقفل لمدة 30 دقيقة بعد آخر تسجيل حضور (المتبقي: <strong>${formatRemainingTime(lockRem)}</strong>).`;
+      return;
+    }
+
+    if (!currentStudent) {
+      resultBox.innerHTML = "يرجى تسجيل الدخول كطالب أولاً.";
+      return;
+    }
+
+    if (!studentCoords) {
+      resultBox.innerHTML = "يرجى تحديث موقعك الجغرافي (GPS) أولاً.";
+      return;
+    }
+
+    let data;
+    try {
+      data = JSON.parse(rawText);
+    } catch {
+      resultBox.innerHTML = "رمز QR غير صالح.";
+      return;
+    }
+
+    checkInQueue.enqueue({ student: currentStudent, data, coords: studentCoords, devId });
+    const req = checkInQueue.dequeue();
+
+    const dist = calculateDistanceMeters(
+      req.coords.lat, req.coords.lng,
+      campusConfig.lat, campusConfig.lng
+    );
+
+    if (dist > campusConfig.radius) {
+      resultBox.innerHTML = `مرفوض: أنت خارج نطاق الجامعة (${dist} متر).`;
+      return;
+    }
+
+    if (!activeSession || req.data.token !== activeSession.currentToken || Date.now() > req.data.exp) {
+      resultBox.innerHTML = "مرفوض: انتهت صلاحية الباركود، امسح الرمز الجديد من الشاشة.";
+      return;
+    }
+
+    const duplicate = attendanceRecords.some(
+      (r) => r.email === req.student.email && r.lectureId === req.data.lectureId
+    );
+    if (duplicate) {
+      resultBox.innerHTML = "تم تسجيل حضورك مسبقاً في هذه الحصة.";
+      return;
+    }
+
+    const today = new Date().toISOString().split("T")[0];
+    const record = {
+      fullName: req.student.fullName,
+      email: req.student.email,
+      subjectName: req.data.subjectName,
+      lectureId: req.data.lectureId,
+      lectureTitle: req.data.lectureTitle,
+      date: today,
+      time: new Date().toLocaleTimeString("ar-IQ"),
+      distance: dist + " متر",
+      deviceId: devId
+    };
+
+    attendanceRecords.push(record);
+    localStorage.setItem("uni_attendance_records", JSON.stringify(attendanceRecords));
+
+    deviceLocks[devId] = Date.now() + DEVICE_LOCK_MS;
+    localStorage.setItem("uni_device_locks", JSON.stringify(deviceLocks));
+
+    updateDeviceLockUI();
+    resultBox.innerHTML = `تم تسجيل حضورك بنجاح في مادة <strong>${record.subjectName}</strong> (${dist} متر). تم قفل الجهاز لمدة 30 دقيقة.`;
+
+    refreshSubjectFilterOptions();
+    renderStudentSubjectsSummary();
+    renderProfessorAttendanceTable();
+  }
+
+  function renderStudentSubjectsSummary() {
+    if (!currentStudent) return;
+    const container = document.getElementById("studentSubjectsSummary");
+    const myRecords = attendanceRecords.filter((r) => r.email === currentStudent.email);
+
+    if (myRecords.length === 0) {
+      container.innerHTML = `<p style="color:var(--muted);">لم يتم تسجيل أي حضور لك بعد.</p>`;
+      return;
+    }
+
+    const grouped = {};
+    myRecords.forEach((r) => {
+      if (!grouped[r.subjectName]) grouped[r.subjectName] = [];
+      grouped[r.subjectName].push(r);
+    });
+
+    container.innerHTML = Object.entries(grouped).map(([subj, list]) => `
+      <div class="card" style="background: var(--card-light);">
+        <h3>${subj}</h3>
+        <p>عدد الحصص المسجلة: <strong>${list.length}</strong></p>
+        <small style="color:var(--muted);">آخر حضور: ${list[list.length - 1].lectureTitle} — ${list[list.length - 1].time}</small>
+      </div>
+    `).join("");
+  }
+
+  /* ---------------- الأستاذ ---------------- */
+  function startLectureSession() {
+    const subjectName = document.getElementById("profSubjectInput").value.trim();
+    const lectureTitle = document.getElementById("lectureTitleInput").value.trim() || "حصة جديدة";
+    const intervalSec = parseInt(document.getElementById("qrRefreshInterval").value, 10);
+
+    if (!subjectName) {
+      alert("يرجى كتابة اسم المادة الدراسية أولاً.");
+      return;
+    }
+
+    if (!subjectsDB[subjectName]) subjectsDB[subjectName] = new LectureDoublyLinkedList(subjectName);
+    const lectureId = `${subjectName}-${Date.now()}`;
+    subjectsDB[subjectName].appendLecture(lectureId, lectureTitle, new Date().toISOString().split("T")[0]);
+
+    activeSession = {
+      subjectName,
+      lectureId,
+      lectureTitle,
+      intervalSec,
+      currentToken: "",
+      tokenExpiresAt: 0
+    };
+
+    document.getElementById("activeQrArea").classList.remove("hidden");
+    regenerateDynamicQR();
+
+    if (qrTimer) clearInterval(qrTimer);
+    qrCountdown = intervalSec;
+    document.getElementById("qrTimerText").textContent =
+      `يتجدد الباركود خلال: ${qrCountdown} ثانية`;
+
+    qrTimer = setInterval(() => {
+      qrCountdown--;
+      if (qrCountdown <= 0) {
+        regenerateDynamicQR();
+        qrCountdown = intervalSec;
+      }
+      document.getElementById("qrTimerText").textContent =
+        `يتجدد الباركود خلال: ${qrCountdown} ثانية`;
+    }, 1000);
+
+    refreshSubjectFilterOptions(subjectName);
+    renderProfessorAttendanceTable();
+  }
+
+  function regenerateDynamicQR() {
+    if (!activeSession) return;
+    activeSession.currentToken = "TOK-" + Math.random().toString(36).substring(2, 12).toUpperCase();
+    activeSession.tokenExpiresAt = Date.now() + (activeSession.intervalSec + 3) * 1000;
+
+    const qrBox = document.getElementById("qrcode");
+    qrBox.innerHTML = "";
+    qrBox.style.direction = "ltr";
+
+    const payload = JSON.stringify({
+      subjectName: activeSession.subjectName,
+      lectureId: activeSession.lectureId,
+      lectureTitle: activeSession.lectureTitle,
+      token: activeSession.currentToken,
+      exp: activeSession.tokenExpiresAt
+    });
+
+    if (typeof QRCode !== "undefined") {
+      try {
+        new QRCode(qrBox, {
+          text: payload,
+          width: 190,
+          height: 190,
+          correctLevel: QRCode.CorrectLevel.M
+        });
+      } catch (e) {
+        qrBox.innerHTML = "";
+      }
+    }
+
+    if (qrFallbackTimer) clearTimeout(qrFallbackTimer);
+    qrFallbackTimer = setTimeout(() => {
+      const hasRendered = qrBox.querySelector("canvas, img, table, svg");
+      if (!hasRendered) {
+        const img = document.createElement("img");
+        img.width = 190;
+        img.height = 190;
+        img.alt = "QR Code";
+        img.style.display = "block";
+        img.src = "https://api.qrserver.com/v1/create-qr-code/?size=190x190&data=" + encodeURIComponent(payload);
+        img.onerror = () => {
+          qrBox.innerHTML = `<div style="color:#0f172a;font-size:0.85rem;text-align:center;max-width:190px;">تعذر رسم الباركود محلياً.<br><strong>${activeSession.currentToken}</strong></div>`;
+        };
+        qrBox.appendChild(img);
+      }
+    }, 150);
+
+    document.getElementById("qrTokenPreview").textContent =
+      `المادة: ${activeSession.subjectName} | ${activeSession.currentToken}`;
+  }
+
+  function stopLectureSession() {
+    if (qrTimer) clearInterval(qrTimer);
+    if (qrFallbackTimer) clearTimeout(qrFallbackTimer);
+    activeSession = null;
+    document.getElementById("activeQrArea").classList.add("hidden");
+  }
+
+  function saveCampusSettings() {
+    campusConfig = {
+      lat: parseFloat(document.getElementById("campusLat").value),
+      lng: parseFloat(document.getElementById("campusLng").value),
+      radius: parseInt(document.getElementById("campusRadius").value, 10)
+    };
+    localStorage.setItem("uni_campus_config", JSON.stringify(campusConfig));
+    alert("تم حفظ إحداثيات الجامعة.");
+  }
+
+  function setMyLocationAsCampus() {
+    navigator.geolocation.getCurrentPosition((pos) => {
+      document.getElementById("campusLat").value = pos.coords.latitude.toFixed(6);
+      document.getElementById("campusLng").value = pos.coords.longitude.toFixed(6);
+      saveCampusSettings();
+    });
+  }
+
+  function refreshSubjectFilterOptions(selectedValue = null) {
+    const sel = document.getElementById("profFilterSubject");
+    const current = selectedValue || sel.value || "__ALL__";
+    const names = Array.from(new Set([
+      ...attendanceRecords.map((r) => r.subjectName),
+      ...(activeSession ? [activeSession.subjectName] : [])
+    ]));
+
+    sel.innerHTML = `<option value="__ALL__">كل المواد</option>` +
+      names.map((n) => `<option value="${n}">${n}</option>`).join("");
+
+    if (names.includes(current)) sel.value = current;
+  }
+
+  function renderProfessorAttendanceTable() {
+    const filterVal = document.getElementById("profFilterSubject").value;
+    const tbody = document.getElementById("profAttendanceBody");
+    const rows = filterVal === "__ALL__"
+      ? attendanceRecords
+      : attendanceRecords.filter((r) => r.subjectName === filterVal);
+
+    if (rows.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:var(--muted);">لا توجد سجلات حضور بعد.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = rows.map((r) => `
+      <tr>
+        <td>${r.fullName}</td>
+        <td>${r.email}</td>
+        <td>${r.subjectName}</td>
+        <td>${r.lectureTitle}</td>
+        <td>${r.time}</td>
+        <td>${r.distance}</td>
+        <td><code>${r.deviceId}</code></td>
+      </tr>
+    `).join("");
+  }
+
+  function exportAttendanceCSV() {
+    const filterVal = document.getElementById("profFilterSubject").value;
+    const rows = filterVal === "__ALL__"
+      ? attendanceRecords
+      : attendanceRecords.filter((r) => r.subjectName === filterVal);
+
+    if (rows.length === 0) {
+      alert("لا توجد بيانات للتصدير.");
+      return;
+    }
+
+    let csv = "\uFEFFالاسم الثلاثي,البريد,المادة,الحصة,الوقت,البعد,معرّف الجهاز\n";
+    rows.forEach((r) => {
+      csv += `"${r.fullName}","${r.email}","${r.subjectName}","${r.lectureTitle}","${r.time}","${r.distance}","${r.deviceId}"\n`;
+    });
+
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = "attendance.csv";
+    link.click();
+  }
+
+  /* ---------------- التنقل والتهيئة ---------------- */
+  function switchView(viewId, btn) {
+    ["studentView", "professorView"].forEach((id) => document.getElementById(id).classList.add("hidden"));
+    document.getElementById(viewId).classList.remove("hidden");
+    document.querySelectorAll(".nav-tabs button").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    if (viewId === "professorView") {
+      refreshSubjectFilterOptions();
+      renderProfessorAttendanceTable();
+    }
+  }
+
+  document.getElementById("campusLat").value = campusConfig.lat;
+  document.getElementById("campusLng").value = campusConfig.lng;
+  document.getElementById("campusRadius").value = campusConfig.radius;
+
+  loadStudentUI();
+  refreshSubjectFilterOptions();
+  renderProfessorAttendanceTable();
+  setInterval(updateDeviceLockUI, 1000);
+</script>
+</body>
+</html>
